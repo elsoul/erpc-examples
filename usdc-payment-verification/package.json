@@ -1,0 +1,27 @@
+{
+  "name": "usdc-payment-verification",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local checkout, server and admin teaching example for accepting a USDC payment. No signing or outbound RPC.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test test/payment.test.ts test/http.test.ts test/wallet.test.ts",
+    "test:core": "node --test test/payment.test.ts",
+    "test:http": "node --test test/http.test.ts",
+    "test:wallet": "node --test test/wallet.test.ts",
+    "demo": "node src/demo.ts",
+    "web": "node src/web.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  }
+}

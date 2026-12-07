@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment operations · Example API</title><link rel="stylesheet" href="/assets/style.css"><script type="module" src="/assets/app.js"></script></head>
+<body data-page="admin">
+  <div class="demo-strip"><span class="demo-dot"></span> Local fixture demo <span class="strip-divider">/</span> Read-only operator view <span class="strip-divider">/</span> Test session only</div>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">ex/</span> Example API</a><nav aria-label="Application"><a href="/">Usage &amp; billing</a><a class="active" href="/admin">Admin demo</a><a class="quiet-link" href="/training">Training controls</a></nav><span class="account-label"><span class="avatar">O</span> Demo operator</span></header>
+  <main class="operations-layout">
+    <div class="page-heading"><div><p class="eyebrow">PAYMENT OPERATIONS</p><h1>One order. One shared record.</h1><p class="lead compact">Follow the purchase from payment intent to an enabled API usage pack.</p></div><span id="monitor-badge" class="badge neutral">Loading monitor…</span></div>
+    <section class="invoice-banner"><div><span class="mini-label">INVOICE</span><h2 id="admin-invoice">No purchase yet</h2></div><span id="admin-payment-badge" class="badge neutral">Not started</span></section>
+    <section class="metric-grid" aria-label="Order summary"><div class="metric"><span class="mini-label">REQUIRED PAYMENT</span><p>100 <span>USDC</span></p><span>Ethereum mainnet · ETH gas</span></div><div class="metric"><span class="mini-label">INVOICE STATUS</span><p id="admin-state">—</p><span id="admin-state-detail">Waiting for checkout</span></div><div class="metric"><span class="mini-label">API USAGE PACK</span><p id="admin-entitlement">Disabled</p><span id="admin-entitlement-detail">100 USD · one-time purchase</span></div></section>
+    <div id="admin-hold" class="hold-panel" aria-live="polite" hidden><strong id="admin-hold-title"></strong><p id="admin-hold-description"></p></div>
+    <section id="wallet-panel" class="panel wallet-panel" aria-labelledby="wallet-title" hidden>
+      <div class="panel-title"><h2 id="wallet-title">Browser wallet attempt</h2><span id="wallet-badge" class="badge neutral"></span></div>
+      <p class="investigation-note">The wallet signs and sends. A returned hash is only a candidate until the server binds a matching, included transaction to this attempt.</p>
+      <dl class="detail-list" id="wallet-details"></dl>
+    </section>
+    <section id="investigation-panel" class="panel investigation-panel" aria-labelledby="investigation-title" hidden>
+      <div class="panel-title"><h2 id="investigation-title">Latest transfer observation</h2><span class="badge review">Not accepted</span></div>
+      <p class="investigation-note">Finality and canonical block checks have not run. These decoded values are investigation information, not confirmed receipt of funds or accepted payment.</p>
+      <div class="investigation-grid">
+        <dl class="amount-comparison"><div><dt>Expected for this invoice</dt><dd><strong id="expected-amount"></strong><span id="expected-units"></span></dd></div><div><dt>Observed · not accepted</dt><dd><strong id="observed-amount"></strong><span id="observed-units"></span></dd></div></dl>
+        <dl class="detail-list" id="observation-details"></dl>
+      </div>
+    </section>
+    <div class="operations-grid">
+      <section class="panel"><div class="panel-title"><h2>Purchase &amp; payment intent</h2><span class="subtle">Saved by the server</span></div><dl class="detail-list" id="intent-details"></dl></section>
+      <section class="panel"><div class="panel-title"><h2>Accepted payment evidence</h2><span id="evidence-badge" class="badge neutral">None accepted</span></div><div id="evidence-empty" class="empty-state"><span class="empty-icon">↳</span><h3>No evidence accepted for this invoice.</h3><p>Assets may have moved even when this invoice has no accepted evidence. Review the saved observations. Evidence is accepted only after all payment checks pass.</p></div><dl class="detail-list" id="evidence-details" hidden></dl></section>
+    </div>
+    <section class="panel commit-panel"><div><p class="mini-label">ONE DATABASE COMMIT</p><h2>Payment and access stay together.</h2><p>The local API entitlement is committed with the allocation, paid invoice and outbox record.</p></div><dl class="commit-counts"><div><dt>Payment allocation</dt><dd id="allocation-count">0</dd></div><div><dt>Outbox record</dt><dd id="notification-count">0</dd></div><div><dt>API entitlement</dt><dd id="entitlement-count">0</dd></div></dl></section>
+    <p class="scope-note">Operator access is an explicit local fixture context. Production authentication and external notification delivery are outside this demo.</p>
+  </main>
+  <p id="app-error" class="app-error" role="alert" hidden></p>
+  <footer class="footer"><span>Customer and admin read the same persisted invoice.</span><span id="connection-status">Connecting to local server…</span></footer>
+</body>
+</html>

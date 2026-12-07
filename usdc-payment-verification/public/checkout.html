@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>API usage pack · Example API</title><link rel="stylesheet" href="/assets/style.css"><script type="module" src="/assets/app.js"></script></head>
+<body data-page="checkout">
+  <div class="demo-strip"><span class="demo-dot"></span> Local fixture demo <span class="strip-divider">/</span> No real payment <span class="strip-divider">/</span> Test account only</div>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-mark">ex/</span> Example API</a><nav aria-label="Application"><a class="active" href="/">Usage &amp; billing</a><a href="/admin">Admin demo</a><a class="quiet-link" href="/training">Training controls</a></nav><span class="account-label"><span class="avatar">D</span> Demo workspace</span></header>
+  <main class="checkout-layout">
+    <section id="purchase-banner" class="purchase-banner" aria-labelledby="banner-title" hidden>
+      <div><span class="mini-label">YOUR PURCHASE · <span id="banner-invoice"></span></span><h2 id="banner-title"></h2><p id="banner-next"></p></div>
+      <p id="banner-timing" class="banner-timing"></p>
+    </section>
+    <section class="intro">
+      <div class="intro-copy">
+      <p class="eyebrow">USAGE &amp; BILLING</p>
+      <h1>A little more room<br>to build.</h1>
+      <p class="lead">Add a 100 USD usage pack to your Example API workspace. One purchase. Ready when your payment is confirmed.</p>
+      <div class="product-summary"><div><span class="mini-label">ONE-TIME USAGE PACK</span><p class="price">$100<span>USD</span></p></div><div class="product-description">For your application’s<br>next API calls.</div></div>
+      <ul class="feature-list"><li>One 100 USD API usage pack</li><li>A single payment of 100 USDC</li><li>No recurring subscription in this example</li></ul>
+      </div>
+      <div class="workspace-panel">
+        <div class="workspace-heading"><div><p class="mini-label">YOUR API WORKSPACE</p><h2 id="workspace-title">Usage pack not enabled</h2></div><span id="service-badge" class="badge neutral">Not enabled</span></div>
+        <p id="workspace-description">Your purchased pack will appear here after payment is confirmed.</p>
+        <button id="run-service" class="button secondary" disabled>Try the sample API <span aria-hidden="true">↗</span></button>
+        <div id="service-result" class="service-result" hidden><span class="mini-label">SAMPLE API RESPONSE</span><pre id="service-output"></pre><p>A local sample response. Usage metering is outside this demo.</p></div>
+      </div>
+    </section>
+    <aside class="checkout-card" aria-labelledby="checkout-title">
+      <div class="card-head"><span class="coin-mark" aria-hidden="true">$</span><div><p class="mini-label">CHECKOUT</p><h2 id="checkout-title">Pay with USDC</h2></div><span class="network-pill">Ethereum</span></div>
+      <div class="checkout-amount">100 <span>USDC</span></div>
+      <dl class="order-details"><div><dt>Product</dt><dd>100 USD API usage pack</dd></div><div><dt>Network</dt><dd>Ethereum mainnet</dd></div><div><dt>Network fee</dt><dd>Paid separately in ETH</dd></div></dl>
+      <div class="payment-status" id="payment-status" data-state="not_started" aria-live="polite"><span class="status-symbol" id="status-symbol" aria-hidden="true">1</span><div><h3 id="payment-title">Add a usage pack</h3><p id="payment-message">Loading your workspace…</p></div></div>
+      <p id="wallet-refusal" class="wallet-refusal" role="status" hidden></p>
+      <button id="pay" class="button primary" disabled><span id="pay-label">Pay 100 USDC</span> <span aria-hidden="true">→</span></button>
+      <ol class="steps" aria-label="Purchase progress"><li id="step-order" class="current"><span>1</span> Purchase</li><li id="step-confirm"><span>2</span> Confirm</li><li id="step-enable"><span>3</span> Use your API</li></ol>
+      <div id="invoice-note" class="invoice-note" hidden><span>Invoice</span><strong id="invoice-id"></strong><span>Your order is saved. Returning to this page keeps the same payment.</span></div>
+      <p id="fixture-note" class="fixture-note">This button uses an authorized test fixture. It does not open a wallet, sign a transaction or move funds. Do not send funds to any address in this demo.</p>
+    </aside>
+  </main>
+  <dialog id="mock-wallet" class="mock-wallet" aria-labelledby="mock-wallet-title">
+    <p class="mock-wallet-label">LOCAL MOCK WALLET · NOT A REAL WALLET</p>
+    <h2 id="mock-wallet-title" data-wallet-title></h2>
+    <dl class="detail-list" data-wallet-body></dl>
+    <div class="mock-wallet-actions" data-wallet-actions></div>
+  </dialog>
+  <p id="app-error" class="app-error" role="alert" hidden></p>
+  <footer class="footer"><span>Example API is a fictional service.</span><span id="connection-status">Connecting to local server…</span></footer>
+</body>
+</html>
