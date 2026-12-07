@@ -13,7 +13,7 @@ export interface RpcSender {
 export type Rpc = RpcReader & RpcSender;
 
 export class RpcError extends Error {
-  constructor(message: string) { super(message); this.name = 'RpcError'; }
+  constructor(message: string, name = 'RpcError') { super(message); this.name = name; }
 }
 
 /**
@@ -31,12 +31,19 @@ export class HttpRpc implements Rpc {
     this.timeoutMs = timeoutMs;
   }
   private async call(method: string, params: readonly unknown[]): Promise<unknown> {
-    const response = await fetch(this.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: ++this.id, method, params }),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
+    let response: Response;
+    try {
+      response = await fetch(this.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++this.id, method, params }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      // fetch errors can quote the URL, which may carry credentials. Keep only the kind of failure.
+      const name = error instanceof Error ? error.name : 'Error';
+      throw name === 'TimeoutError' ? new RpcError('RPC request timed out', 'TimeoutError') : new RpcError(`RPC request failed (${name})`);
+    }
     if (!response.ok) throw new RpcError(`HTTP ${response.status} from RPC`);
     const body = await response.json() as { result?: unknown; error?: { message?: unknown } };
     if (body.error) throw new RpcError(String(body.error.message ?? 'RPC error'));

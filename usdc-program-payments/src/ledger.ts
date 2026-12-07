@@ -70,6 +70,7 @@ export class Ledger {
         signed_tx TEXT,
         submission TEXT NOT NULL,
         last_broadcast_at INTEGER,
+        nonce_gap_since INTEGER,
         UNIQUE(chain_id,payer,nonce)
       );
       CREATE TABLE IF NOT EXISTS allocations (
@@ -106,15 +107,23 @@ export class Ledger {
     }
   }
 
-  /** One purchase per account at a time: while one is open, no second payment is created. */
+  /**
+   * The purchase that stops a new one: an open purchase, or one that needs review.
+   * Until a person resolves a review, no second payment is created for the account.
+   */
+  unfinishedPurchase(accountId: string): { invoiceId: string; state: 'open' | 'needs_review' } | null {
+    const row = this.db.prepare(`SELECT invoice_id, state FROM purchases WHERE account_id=? AND state IN ('open','needs_review')
+      ORDER BY CASE state WHEN 'needs_review' THEN 0 ELSE 1 END, invoice_id LIMIT 1`).get(accountId);
+    return row ? { invoiceId: String(row.invoice_id), state: String(row.state) as 'open' | 'needs_review' } : null;
+  }
+  /** One purchase per account at a time: while one is open or needs review, no second payment is created. */
   createPurchase(terms: PurchaseTerms): { created: true } | { created: false; open: string } {
     return this.atomic(() => {
-      const open = this.db.prepare("SELECT invoice_id FROM purchases WHERE account_id=? AND state='open'")
-        .get(terms.accountId);
-      if (open) return { created: false, open: String(open.invoice_id) };
+      const unfinished = this.unfinishedPurchase(terms.accountId);
+      if (unfinished) return { created: false, open: unfinished.invoiceId };
       this.db.prepare('INSERT INTO purchases VALUES (?,?,?,?,?,NULL)')
         .run(terms.invoiceId, terms.accountId, termsJson(terms), 'open', 'awaiting_signature');
-      this.db.prepare('INSERT INTO payment_intents VALUES (?,?,?,?,?,NULL,NULL,?,NULL)')
+      this.db.prepare('INSERT INTO payment_intents VALUES (?,?,?,?,?,NULL,NULL,?,NULL,NULL)')
         .run(terms.invoiceId, terms.intentId, terms.chainId.toString(), terms.payer.toLowerCase(),
           terms.nonce.toString(), 'awaiting_signature');
       return { created: true };
@@ -157,6 +166,16 @@ export class Ledger {
       this.db.prepare("UPDATE purchases SET reason=? WHERE invoice_id=? AND state='open'")
         .run(submission === 'accepted' ? 'accepted_by_node' : 'submission_result_unknown', invoiceId);
     });
+  }
+  /** When the payer's nonce was first seen used without our transaction. Cleared when that view goes away. */
+  nonceGapSince(invoiceId: string, at: number | null): number | null {
+    if (at === null) {
+      this.db.prepare('UPDATE payment_intents SET nonce_gap_since=NULL WHERE invoice_id=?').run(invoiceId);
+      return null;
+    }
+    this.db.prepare('UPDATE payment_intents SET nonce_gap_since=coalesce(nonce_gap_since, ?) WHERE invoice_id=?').run(at, invoiceId);
+    const row = this.db.prepare('SELECT nonce_gap_since FROM payment_intents WHERE invoice_id=?').get(invoiceId);
+    return Number(row!.nonce_gap_since);
   }
   markBroadcast(invoiceId: string, at: number): void {
     this.db.prepare('UPDATE payment_intents SET last_broadcast_at=? WHERE invoice_id=?').run(at, invoiceId);

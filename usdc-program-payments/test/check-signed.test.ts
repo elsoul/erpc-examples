@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { keccak256 } from 'viem';
-import { generatePrivateKey } from 'viem/accounts';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { checkSigned } from '../src/check-signed.ts';
 import { transferData } from '../src/verify.ts';
 import { OTHER, setup, signTerms } from './helpers.ts';
@@ -23,6 +23,9 @@ test('signed bytes are accepted only when every field matches the saved terms', 
     ['fee_above_terms', signTerms(key, terms, { maxFeePerGas: terms.maxFeePerGas + 1n })],
     ['gas_above_terms', signTerms(key, terms, { gas: terms.gasLimit + 1n })],
     ['sends_eth', signTerms(key, terms, { value: 1n })],
+    ['access_list_not_expected', signTerms(key, terms, { accessList: [{ address: OTHER, storageKeys: [] }] })],
+    ['not_an_eip1559_transaction', privateKeyToAccount(key).signTransaction({ type: 'legacy', chainId: Number(terms.chainId),
+      nonce: Number(terms.nonce), to: terms.token, data: transferData(terms), gas: terms.gasLimit, gasPrice: terms.maxFeePerGas })],
     ['signed_by_another_account', signTerms(generatePrivateKey(), terms)],
   ];
   for (const [reason, signed] of cases) {

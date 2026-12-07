@@ -40,7 +40,7 @@ export function setup(t: { after: (fn: () => void) => void }, options: { dbPath?
 /** Sign exactly what the terms say, optionally changed, with the given key. */
 export function signTerms(key: Hex, terms: PurchaseTerms, change: Partial<{
   recipient: Address; units: bigint; to: Address; chainId: number; nonce: number; maxFeePerGas: bigint;
-  gas: bigint; value: bigint; data: Hex;
+  gas: bigint; value: bigint; data: Hex; accessList: Array<{ address: Address; storageKeys: Hex[] }>;
 }> = {}): Promise<Hex> {
   return privateKeyToAccount(key).signTransaction({
     type: 'eip1559', chainId: change.chainId ?? Number(terms.chainId), nonce: change.nonce ?? Number(terms.nonce),
@@ -49,6 +49,7 @@ export function signTerms(key: Hex, terms: PurchaseTerms, change: Partial<{
       args: [change.recipient ?? terms.recipient, change.units ?? terms.units] }),
     gas: change.gas ?? terms.gasLimit, maxFeePerGas: change.maxFeePerGas ?? terms.maxFeePerGas,
     maxPriorityFeePerGas: terms.maxPriorityFeePerGas,
+    ...(change.accessList ? { accessList: change.accessList } : {}),
   });
 }
 

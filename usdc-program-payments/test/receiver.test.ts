@@ -87,12 +87,14 @@ test('while a purchase is open, the server returns it instead of creating a seco
   assert.equal(second.terms.invoiceId, first.terms.invoiceId);
 });
 
-test('a failed execution or a nonce used by another transaction needs review; nothing is re-signed', async t => {
+test('a failed execution or a nonce used by another transaction needs review only once finalized history shows it', async t => {
   const failed = setup(t);
   failed.chain.failExecution = true;
   const a = await failed.receiver.createPurchase('demo-account');
   await failed.receiver.acceptSigned(a.terms.invoiceId, await signTerms(failed.key, a.terms));
-  failed.chain.mine(); failed.chain.finalize();
+  failed.chain.mine();
+  assert.deepEqual((await failed.receiver.tick())[0]!.result, { state: 'open', reason: 'execution_failed_before_finality' });
+  failed.chain.finalize();
   assert.deepEqual((await failed.receiver.tick())[0]!.result, { state: 'needs_review', reason: 'execution_failed' });
   assert.equal(failed.receiver.hasEntitlement('demo-account'), false);
 
@@ -101,8 +103,35 @@ test('a failed execution or a nonce used by another transaction needs review; no
   used.chain.submission = 'timeout-before-accept';
   await used.receiver.acceptSigned(b.terms.invoiceId, await signTerms(used.key, b.terms));
   used.chain.useNonceElsewhere(used.payer.address);
+  assert.deepEqual((await used.receiver.tick())[0]!.result, { state: 'open', reason: 'nonce_used_unconfirmed' });
+  used.advance(60_000);
   assert.deepEqual((await used.receiver.tick())[0]!.result, { state: 'needs_review', reason: 'nonce_used_by_another_transaction' });
-  assert.equal(used.receiver.status(b.terms.invoiceId).state, 'needs_review');
+  assert.equal(used.chain.sentCount(), 1, 'nothing was signed or sent again');
+});
+
+test('a faulty RPC view is looked at again, never turned into a review', async t => {
+  const { key, chain, receiver } = setup(t);
+  const { terms } = await receiver.createPurchase('demo-account');
+  await receiver.acceptSigned(terms.invoiceId, await signTerms(key, terms));
+  chain.mine(); chain.finalize();
+  chain.reportedChainId = 1n;
+  assert.deepEqual((await receiver.tick())[0]!.result, { state: 'open', reason: 'rpc_wrong_chain' });
+  chain.reportedChainId = null;
+  chain.hideTransactions = true;
+  assert.deepEqual((await receiver.tick())[0]!.result, { state: 'open', reason: 'nonce_used_unconfirmed' });
+  chain.hideTransactions = false;
+  assert.deepEqual((await receiver.tick())[0]!.result, { state: 'paid', reason: 'verified_finalized_transfer' });
+});
+
+test('while a purchase needs review, the account gets no new purchase', async t => {
+  const { key, chain, receiver } = setup(t);
+  chain.failExecution = true;
+  const { terms } = await receiver.createPurchase('demo-account');
+  await receiver.acceptSigned(terms.invoiceId, await signTerms(key, terms));
+  chain.mine(); chain.finalize();
+  await receiver.tick();
+  await assert.rejects(receiver.createPurchase('demo-account'), (error: unknown) =>
+    error instanceof RefusedError && error.code === 'purchase_needs_review' && error.status === 409);
 });
 
 test('a payer without enough USDC is told before any purchase is saved', async t => {

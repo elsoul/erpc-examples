@@ -64,7 +64,7 @@ export function createApp(receiver: Receiver): Server {
     } catch (error) {
       if (error instanceof RefusedError) return send(res, error.status, { error: error.code, message: error.message });
       if (error instanceof SyntaxError) return send(res, 400, { error: 'bad_json', message: 'Malformed JSON.' });
-      return send(res, 500, { error: 'internal_error', message: (error as Error).message });
+      return send(res, 500, { error: 'internal_error', message: 'Internal error. See the server log.' });
     }
   });
 }

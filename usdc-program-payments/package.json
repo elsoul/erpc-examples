@@ -10,7 +10,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --test test/check-signed.test.ts test/receiver.test.ts test/payer.test.ts test/http.test.ts",
+    "test": "node --test test/check-signed.test.ts test/receiver.test.ts test/payer.test.ts test/http.test.ts test/rpc.test.ts",
     "wallet:new": "node src/wallet-new.ts",
     "server": "node --env-file-if-exists=.env src/server.ts",
     "pay": "node --env-file-if-exists=.env.payer src/payer.ts",

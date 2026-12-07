@@ -25,6 +25,10 @@ export class FakeChain implements Rpc {
   readonly sent: Hex[] = [];
   submission: 'ok' | 'timeout-before-accept' | 'timeout-after-accept' = 'ok';
   failExecution = false;
+  /** A faulty view: the node answers for another network. */
+  reportedChainId: bigint | null = null;
+  /** A lagging view: the node does not show our transactions or receipts. */
+  hideTransactions = false;
   usdcBalance = 20_000_000n;
   ethBalance = 10n ** 17n;
   private latest = 1_000n;
@@ -35,7 +39,7 @@ export class FakeChain implements Rpc {
 
   async request(method: ReadMethod, params: readonly unknown[]): Promise<unknown> {
     switch (method) {
-      case 'eth_chainId': return hex(this.network.chainId);
+      case 'eth_chainId': return hex(this.reportedChainId ?? this.network.chainId);
       case 'eth_maxPriorityFeePerGas': return hex(1_000_000_000n);
       case 'eth_getBalance': return hex(this.ethBalance);
       case 'eth_call': return encodeFunctionResult({ abi: erc20Abi, functionName: 'balanceOf', result: this.usdcBalance });
@@ -57,14 +61,14 @@ export class FakeChain implements Rpc {
       }
       case 'eth_getTransactionByHash': {
         const tx = this.txs.get(String(params[0]).toLowerCase() as Hex);
-        if (!tx) return null;
+        if (!tx || this.hideTransactions) return null;
         return { hash: tx.hash, chainId: hex(tx.chainId), nonce: hex(tx.nonce), from: tx.from, to: tx.to, value: '0x0',
           input: tx.input, type: '0x2', blockHash: tx.block === null ? null : blockHash(tx.block),
           blockNumber: tx.block === null ? null : hex(tx.block) };
       }
       case 'eth_getTransactionReceipt': {
         const tx = this.txs.get(String(params[0]).toLowerCase() as Hex);
-        if (!tx || tx.block === null) return null;
+        if (!tx || tx.block === null || this.hideTransactions) return null;
         const failed = this.failed.has(tx.hash);
         const { args } = decodeFunctionData({ abi: erc20Abi, data: tx.input });
         const [to, value] = args as [Address, bigint];
@@ -85,6 +89,10 @@ export class FakeChain implements Rpc {
     if (!this.txs.has(hash)) {
       const tx = parseTransaction(signed as TransactionSerializedEIP1559);
       const from = await recoverTransactionAddress({ serializedTransaction: signed as TransactionSerializedEIP1559 });
+      // One transaction per account and nonce, as on a real chain.
+      const same = (other: KnownTx) => other.from.toLowerCase() === from.toLowerCase();
+      const used = (this.extraNonces.get(from.toLowerCase()) ?? 0n) + BigInt([...this.txs.values()].filter(same).length);
+      if (BigInt(tx.nonce!) < used) throw new Error('nonce too low');
       this.txs.set(hash, { hash, from, to: tx.to!, nonce: BigInt(tx.nonce!), input: tx.data!, chainId: BigInt(tx.chainId!), block: null });
       if (this.failExecution) this.failed.add(hash);
     } else if (this.submission === 'ok') {

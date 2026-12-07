@@ -69,11 +69,12 @@ export class RefusedError extends Error {
   constructor(code: string, status: number, message: string) { super(message); this.code = code; this.status = status; }
 }
 
-// Reasons that will not fix themselves by waiting. A person looks; nothing is re-signed.
+// Reasons that will not fix themselves by waiting, once the receipt is in a finalized block.
+// Before that, a lagging or faulty RPC view could show them, so the server waits and looks again.
 const REVIEW_REASONS = new Set(['execution_failed', 'invalid_receipt_status', 'receipt_intent_mismatch',
   'transaction_intent_mismatch', 'wrong_transaction', 'no_usdc_transfer', 'ambiguous_transfers', 'wrong_payer',
   'wrong_recipient', 'amount_mismatch', 'malformed_transfer', 'malformed_logs', 'log_provenance_mismatch',
-  'conflicting_duplicate_log', 'invalid_log_index', 'wrong_chain']);
+  'conflicting_duplicate_log', 'invalid_log_index']);
 
 export class Receiver {
   readonly ledger: Ledger;
@@ -100,6 +101,12 @@ export class Receiver {
     return this.exclusive(async () => {
       const { network, registeredPayer: payer } = this.config;
       if (accountId !== this.config.accountId) throw new RefusedError('unknown_account', 403, 'Unknown account.');
+      const unfinished = this.ledger.unfinishedPurchase(accountId);
+      if (unfinished?.state === 'needs_review') {
+        throw new RefusedError('purchase_needs_review', 409,
+          `Invoice ${unfinished.invoiceId} needs review. A person resolves it before any new payment.`);
+      }
+      if (unfinished) return { created: false, terms: this.ledger.terms(unfinished.invoiceId) };
       if (quantity(await this.rpc.request('eth_chainId', [])) !== network.chainId) {
         throw new RefusedError('rpc_wrong_chain', 503, `RPC_URL is not ${network.name}.`);
       }
@@ -108,7 +115,7 @@ export class Receiver {
         data: encodeFunctionData({ abi: erc20Abi, functionName: 'balanceOf', args: [payer] }) }, 'latest'])));
       // A check for a clearer message only; the chain decides at execution time.
       if (balance < units) {
-        throw new RefusedError('payer_needs_usdc', 409, `The payer holds ${formatUsdc(balance)} USDC; the pack costs ${formatUsdc(units)}.`);
+        throw new RefusedError('payer_needs_usdc', 422, `The payer holds ${formatUsdc(balance)} USDC; the pack costs ${formatUsdc(units)}.`);
       }
       const latest = await this.rpc.request('eth_getBlockByNumber', ['latest', false]) as { baseFeePerGas?: unknown };
       const baseFee = quantity(latest.baseFeePerGas);
@@ -117,7 +124,7 @@ export class Receiver {
       const gasLimit = this.config.gasLimit;
       const eth = quantity(await this.rpc.request('eth_getBalance', [payer, 'latest']));
       if (eth < gasLimit * maxFeePerGas) {
-        throw new RefusedError('payer_needs_eth', 409, 'The payer needs ETH on this network for the fee.');
+        throw new RefusedError('payer_needs_eth', 422, 'The payer needs ETH on this network for the fee.');
       }
       // The example reads the payer's next nonce. In production the signer side
       // assigns nonces when the account also signs other payments.
@@ -199,31 +206,71 @@ export class Receiver {
       return result;
     }
     this.ledger.observe(invoiceId, decision);
+    if (decision.reason === 'wrong_chain') {
+      // The RPC answered for another network: a connection fault, not a fact about the payment.
+      this.ledger.setOpenReason(invoiceId, 'rpc_wrong_chain');
+      return { state: 'open', reason: 'rpc_wrong_chain' };
+    }
     if (REVIEW_REASONS.has(decision.reason)) {
+      if (!(await this.receiptIsFinalized(intent.txHash))) {
+        const reason = `${decision.reason}_before_finality`;
+        this.ledger.setOpenReason(invoiceId, reason);
+        return { state: 'open', reason };
+      }
       this.ledger.needsReview(invoiceId, decision.reason);
       this.config.log(`${invoiceId}: needs review (${decision.reason}). The invoice stays unpaid.`);
       return { state: 'needs_review', reason: decision.reason };
     }
-    if (decision.reason === 'receipt_unknown') return this.noReceipt(invoiceId, intent.payer, intent.nonce);
+    if (decision.reason === 'receipt_unknown') return this.noReceipt(invoiceId, intent.payer, intent.nonce, intent.txHash);
+    this.ledger.nonceGapSince(invoiceId, null);
     this.ledger.setOpenReason(invoiceId, decision.reason);
     return { state: 'open', reason: decision.reason };
   }
 
-  private async noReceipt(invoiceId: string, payer: Address, nonce: bigint): Promise<Settlement> {
+  /** A second, independent read: is this transaction's receipt in a finalized, canonical block? */
+  private async receiptIsFinalized(txHash: Hex): Promise<boolean> {
+    try {
+      const receipt = await this.rpc.request('eth_getTransactionReceipt', [txHash]) as { blockNumber?: unknown; blockHash?: unknown } | null;
+      if (!receipt) return false;
+      const finalized = await this.rpc.request('eth_getBlockByNumber', ['finalized', false]) as { number?: unknown } | null;
+      if (!finalized || quantity(receipt.blockNumber) > quantity(finalized.number)) return false;
+      const block = await this.rpc.request('eth_getBlockByNumber', [receipt.blockNumber, false]) as { hash?: unknown } | null;
+      return !!block && String(block.hash).toLowerCase() === String(receipt.blockHash).toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+
+  private async noReceipt(invoiceId: string, payer: Address, nonce: bigint, txHash: Hex): Promise<Settlement> {
     let finalizedCount: bigint;
+    let known: unknown;
     try {
       finalizedCount = quantity(await this.rpc.request('eth_getTransactionCount', [payer, 'finalized']));
+      known = finalizedCount > nonce ? await this.rpc.request('eth_getTransactionByHash', [txHash]) : null;
     } catch {
       this.ledger.setOpenReason(invoiceId, 'rpc_unavailable');
       return { state: 'open', reason: 'rpc_unavailable' };
     }
+    if (finalizedCount > nonce && known) {
+      // The node knows our transaction but has no receipt for it: an inconsistent view. Look again.
+      this.ledger.nonceGapSince(invoiceId, null);
+      this.ledger.setOpenReason(invoiceId, 'rpc_view_changed');
+      return { state: 'open', reason: 'rpc_view_changed' };
+    }
     if (finalizedCount > nonce) {
-      // The nonce was used in finalized history, but not by our saved hash. Do not sign again
-      // automatically: find which transaction used it first.
+      // The nonce looks used in finalized history, but not by our saved hash. One RPC view is not
+      // enough: decide only when the same view persists, and never sign again automatically.
+      const now = this.config.now();
+      const since = this.ledger.nonceGapSince(invoiceId, now)!;
+      if (now - since < this.config.rebroadcastAfterMs) {
+        this.ledger.setOpenReason(invoiceId, 'nonce_used_unconfirmed');
+        return { state: 'open', reason: 'nonce_used_unconfirmed' };
+      }
       this.ledger.needsReview(invoiceId, 'nonce_used_by_another_transaction');
       this.config.log(`${invoiceId}: needs review (nonce ${nonce} was used by another transaction).`);
       return { state: 'needs_review', reason: 'nonce_used_by_another_transaction' };
     }
+    this.ledger.nonceGapSince(invoiceId, null);
     const saved = this.ledger.signed(invoiceId)!;
     const now = this.config.now();
     if (saved.lastBroadcastAt === null || now - saved.lastBroadcastAt >= this.config.rebroadcastAfterMs) {

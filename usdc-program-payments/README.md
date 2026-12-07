@@ -24,7 +24,7 @@ The receiving server never holds a private key. The paying program signs only in
 ## Before you start
 
 - Node.js **24** (see `engines` in `package.json`). `node:sqlite` is part of this runtime. SDK: **viem**, pinned with its lockfile.
-- An Ethereum Sepolia JSON-RPC URL: your provider's, or a public one.
+- An Ethereum Sepolia JSON-RPC URL: your provider's, or a public one. If it contains an API key, the example never prints it.
 - A receiving address you control, from any wallet. The server only needs the address.
 - About 10 minutes of setup, then 13 to 20 minutes for Ethereum finality.
 
@@ -38,7 +38,7 @@ npm run check
 npm test
 ```
 
-`npm test` runs every rule below against an in-memory chain (`test/fake-chain.ts`), including lost replies and restarts. Then use the real network.
+`npm test` runs every rule below against an in-memory chain (`test/fake-chain.ts`), including lost replies, restarts and faulty RPC answers. Then use the real network.
 
 **1. Create the test payer.**
 
@@ -80,6 +80,7 @@ payer   Signed 1 USDC for INV-20261207-b57650; recorded hash 0x8adf…4a4d.
 server  INV-20261207-b57650: saved hash 0x8adf…4a4d before sending.
 server  INV-20261207-b57650: the node accepted 0x8adf…4a4d. Not paid yet: waiting for a finalized transfer.
 payer   INV-20261207-b57650: pending (accepted_by_node)
+payer   INV-20261207-b57650: pending (receipt_unknown)      # until the transaction is in a block, if you look early
 payer   INV-20261207-b57650: pending (awaiting_finality)
 server  INV-20261207-b57650: paid. Finalized transfer 0x8adf…4a4d in block 12290668.
 payer   INV-20261207-b57650: paid (verified_finalized_transfer)
@@ -90,17 +91,17 @@ Open the hash on [sepolia.etherscan.io](https://sepolia.etherscan.io/) to see on
 
 ## Exercises
 
-Each one uses the real network. The local state lives in `data/`; delete that folder (with both programs stopped) to start over.
+Each one uses the real network. The local state lives in `data/`. To start over, stop both programs and delete that folder, but only when no payment is `pending`: the server would forget a transaction that may still land.
 
 | Try | How | What should happen |
 |---|---|---|
 | The reply from the node is lost | Stop the server, then run `DROP_SUBMISSION_RESPONSE=1 npm run server` and `npm run pay`. The server sends, then throws the reply away. | Status shows `submission_result_unknown`, then `receipt_unknown` or `awaiting_finality`, then `paid`. One transfer on the explorer. Nothing is signed again. |
 | The server stops mid-payment | While the payer shows `pending`, stop the server with Ctrl+C and start it again. | The new process reads the saved hash from `data/receiver.sqlite` and finishes the same invoice. |
 | The paying program stops mid-payment | While `pending`, stop `npm run pay` and run it again. | `Resuming INV-…`. It creates no new purchase and sends no new payment. |
-| The price is above the owner's limit | Set `MAX_USDC_PER_PAYMENT=0.5` in `.env.payer` and run `npm run pay` with no open purchase. | `Not signing INV-…: over_per_payment_limit.` Nothing is sent. Set it back to 1 and run again: the server returns the same open invoice and the payment continues. |
+| The price is above the owner's limit | Set `MAX_USDC_PER_PAYMENT=0.5` in `.env.payer` and run `npm run pay` with no open purchase. | `Not signing INV-…: over_per_payment_limit.` Nothing is sent. Set it back to 1 and run again soon: the server returns the same open invoice, with the fee terms it saved, and the payment continues. |
 | Check any transfer by hand | `npm run inspect -- <txHash> <recipient> <amountUsdc>` | `verified` for the real values. Change the amount by `0.000001` or the recipient: `hold` with the reason. Read-only. |
 
-If a payment ends in `needs_review` (for example, the transfer reverted, or the payer's nonce was used by another transaction), the paying program stops and the amount stays counted in its budget. A person looks at it; nothing re-signs on its own.
+A payment ends in `needs_review` only when finalized history shows something waiting will not fix: the transfer reverted, it does not match the invoice, or the payer's nonce was used by another transaction. A one-off odd answer from the RPC is looked at again instead. After `needs_review`, the paying program stops and keeps the amount in its budget, and neither it nor the server starts a new payment for that account until a person has resolved it. In this example, that person checks the transaction with `npm run inspect`, then starts over by deleting `data/`.
 
 ## Where each part goes in your application
 
@@ -117,9 +118,10 @@ If a payment ends in `needs_review` (for example, the transfer reverted, or the 
 
 When the Sepolia run behaves as above, try one small real payment on Ethereum mainnet:
 
-1. Use a new payer account that holds only what you are willing to test with: 1 USDC and a little ETH for the fee. Put its key in `.env.payer` yourself; the key from `npm run wallet:new` is for Sepolia only.
-2. Set `NETWORK=ethereum` and `ALLOW_MAINNET=yes` in both `.env` and `.env.payer`, and a mainnet `RPC_URL` in `.env`.
-3. Keep `PACK_PRICE_USDC=1`. Run the server and the payer as before.
+1. Use a new payer account that holds only what you are willing to test with: 1 USDC and a little ETH for the fee. Put its key in `PAYER_PRIVATE_KEY` in `.env.payer` yourself; the key from `npm run wallet:new` is for Sepolia only.
+2. In `.env`, set `NETWORK=ethereum`, `ALLOW_MAINNET=yes`, a mainnet `RPC_URL`, the new account's address in `PAYER_ADDRESS`, and `DB_PATH=data/mainnet-receiver.sqlite` so the Sepolia ledger stays apart.
+3. In `.env.payer`, set `NETWORK=ethereum`, `ALLOW_MAINNET=yes` and `PAYER_RECORD_PATH=data/mainnet-payer-record.json`.
+4. Keep `PACK_PRICE_USDC=1`. Run the server and the payer as before.
 
 Mainnet USDC is real money. The example refuses `NETWORK=ethereum` unless `ALLOW_MAINNET=yes` is set.
 
@@ -129,7 +131,8 @@ Mainnet USDC is real money. The example refuses `NETWORK=ethereum` unless `ALLOW
 - **Nonces.** The example reads the payer's next nonce from the network. If the payer account also signs other transactions, the signer side must assign nonces, or a used nonce ends in `needs_review`.
 - **Finality.** The example waits for `finalized`. Accepting earlier is a business decision about reorg risk; write it down and keep the same verifier.
 - **Keys.** The paying program's key belongs in a wallet service or hardware-backed signer with its own spending policy, not in a file.
-- **Operations.** `needs_review` is a handoff to your support or billing process. The example does not refund, notify or open tickets.
+- **Operations.** `needs_review` is a handoff to your support or billing process, which also decides when the account may pay again. The example does not refund, notify or open tickets.
+- **Expiry.** An open purchase keeps the nonce and fee terms saved when it was created. In production, expire purchases that were never signed and create new terms.
 - **Scale.** One process and SQLite keep the example readable. In production, keep the same unique keys and transactions in your database, and run one tracker per invoice at a time.
 
 ## Scripts

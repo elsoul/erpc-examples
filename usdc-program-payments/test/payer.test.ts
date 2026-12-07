@@ -25,6 +25,26 @@ test('the payer signs only inside the owner policy', async t => {
   assert.equal(checkPolicy({ ...request, maxFeePerGas: '50000000001' }, policy, 0n), 'fee_above_policy');
 });
 
+test('the budget counts signed payments on the same network only', async t => {
+  const { receiver } = setup(t);
+  const request = signRequest((await receiver.createPurchase('demo-account')).terms);
+  const records = new PaymentRecords(join(tempDir(t), 'payer-record.json'));
+  records.upsert({ invoiceId: request.invoiceId, units: request.units, state: 'needs_review', request });
+  assert.equal(records.committedUnits(NETWORKS.sepolia.chainId), 1_000_000n);
+  assert.equal(records.committedUnits(NETWORKS.ethereum.chainId), 0n);
+});
+
+test('a payer without funds is told so and the program stops cleanly', async t => {
+  const { key, chain, receiver } = setup(t);
+  chain.usdcBalance = 0n;
+  const serverUrl = await listen(t, receiver);
+  const lines: string[] = [];
+  const records = new PaymentRecords(join(tempDir(t), 'payer-record.json'));
+  assert.equal(await runPayer({ serverUrl, accountId: 'demo-account', privateKey: key, policy, records, pollMs: 5, log: line => lines.push(line) }), 'refused');
+  assert.match(lines.join('\n'), /The payer holds 0 USDC/);
+  assert.deepEqual(records.all(), []);
+});
+
 test('end to end: one purchase, one payment, then the paid API answers', async t => {
   const { key, chain, ledger, receiver } = setup(t);
   const serverUrl = await listen(t, receiver);
@@ -57,16 +77,20 @@ test('after a crash while signing, the payer resumes the same invoice with the s
   assert.equal(records.all()[0]!.txHash, keccak256(chain.sent[0]!));
 });
 
-test('needs_review stops the payer; the amount stays in the budget so it does not pay again on its own', async t => {
+test('after needs_review, neither the payer nor the server lets a new payment start, even with budget left', async t => {
   const { key, chain, receiver } = setup(t);
   chain.failExecution = true;
   const serverUrl = await listen(t, receiver);
   const records = new PaymentRecords(join(tempDir(t), 'payer-record.json'));
-  const onePayment = { ...policy, budgetUnits: 1_000_000n };
+  const run = (recordsFile: PaymentRecords) =>
+    runPayer({ serverUrl, accountId: 'demo-account', privateKey: key, policy, records: recordsFile, pollMs: 5 });
   const stop = produceBlocks(chain, receiver);
   try {
-    assert.equal(await runPayer({ serverUrl, accountId: 'demo-account', privateKey: key, policy: onePayment, records, pollMs: 5 }), 'needs_review');
-    assert.equal(await runPayer({ serverUrl, accountId: 'demo-account', privateKey: key, policy: onePayment, records, pollMs: 5 }), 'refused');
+    assert.equal(await run(records), 'needs_review');
+    // The same program again: its own record stops it.
+    assert.equal(await run(records), 'needs_review');
+    // A program that lost its record: the server stops it.
+    assert.equal(await run(new PaymentRecords(join(tempDir(t), 'fresh-record.json'))), 'needs_review');
   } finally { await stop(); }
   assert.equal(chain.sentCount(), 1);
 });

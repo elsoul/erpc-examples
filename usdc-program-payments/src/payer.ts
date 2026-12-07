@@ -45,9 +45,14 @@ export class PaymentRecords {
   unfinished(): PaymentRecord | undefined {
     return this.all().find(item => item.state !== 'paid' && item.state !== 'needs_review');
   }
-  /** Every signed payment counts against the budget until a person releases it. */
-  committedUnits(): bigint {
-    return this.all().reduce((sum, item) => sum + BigInt(item.units), 0n);
+  /** A payment a person has not resolved yet. While one exists, the program pays nothing new. */
+  underReview(): PaymentRecord | undefined {
+    return this.all().find(item => item.state === 'needs_review');
+  }
+  /** Every signed payment on this network counts against the budget until a person releases it. */
+  committedUnits(chainId: bigint): bigint {
+    return this.all().filter(item => BigInt(item.request.chainId) === chainId)
+      .reduce((sum, item) => sum + BigInt(item.units), 0n);
   }
 }
 
@@ -106,6 +111,11 @@ export async function runPayer(deps: PayerDeps): Promise<'paid' | 'needs_review'
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   };
 
+  const review = deps.records.underReview();
+  if (review) {
+    log(`Invoice ${review.invoiceId} needs review. Not paying again until the owner has resolved it.`);
+    return 'needs_review';
+  }
   let record = deps.records.unfinished();
   if (record) {
     log(`Resuming ${record.invoiceId} (${record.state}). No new payment is created while it is unfinished.`);
@@ -113,17 +123,22 @@ export async function runPayer(deps: PayerDeps): Promise<'paid' | 'needs_review'
     if (record.state === 'signing') record = await signAndRecord(account, record.request, deps.records);
   } else {
     const created = await call('POST', '/purchases', {});
-    if (created.status !== 201 && created.status !== 409) {
+    if (created.body.error === 'purchase_needs_review') {
+      log(`${String(created.body.message)} Not paying again.`);
+      return 'needs_review';
+    }
+    const reused = created.status === 409 && created.body.error === 'purchase_already_open';
+    if ((created.status !== 201 && !reused) || !created.body.signRequest) {
       log(`Purchase refused: ${String(created.body.message ?? created.body.error)}`);
       return 'refused';
     }
     const request = created.body.signRequest as SignRequest;
-    if (created.status === 409) log(`The server already has an open purchase ${request.invoiceId}; continuing it.`);
+    if (reused) log(`The server already has an open purchase ${request.invoiceId}; continuing it.`);
     const known = deps.records.all().find(item => item.invoiceId === request.invoiceId);
     if (known) {
       record = known;
     } else {
-      const refusal = checkPolicy(request, deps.policy, deps.records.committedUnits());
+      const refusal = checkPolicy(request, deps.policy, deps.records.committedUnits(deps.policy.network.chainId));
       if (refusal) {
         log(`Not signing ${request.invoiceId}: ${refusal}.`);
         return 'refused';
