@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        example: [usdc-payment-verification]
+        example: [usdc-payment-verification, usdc-program-payments]
     defaults:
       run:
         working-directory: ${{ matrix.example }}

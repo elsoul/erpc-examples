@@ -1,6 +1,6 @@
 # Add a 100 USDC checkout to your application
 
-Runnable local TypeScript teaching example for two ERPC articles: [Integrating Stablecoins into Your App: From USDC Payment to Service Access](https://erpc.global/en/news/2026/12/01/erpc-stablecoin-rpc-payment-verification-20261201/) (2026-12-01) and [Accepting USDC Stablecoin from AI Agents Without Double Payment](https://erpc.global/en/news/2026/12/07/erpc-stablecoin-usdc-ai-agent-payments-20261207/) (2026-12-07).
+Runnable local TypeScript teaching example for the ERPC article [Integrating Stablecoins into Your App: From USDC Payment to Service Access](https://erpc.global/en/news/2026/12/01/erpc-stablecoin-rpc-payment-verification-20261201/) (2026-12-01). To run the same rules on Ethereum Sepolia with a program that pays by itself, see [`usdc-program-payments`](../usdc-program-payments) (2026-12-07).
 
 **Example API** is a fictional application. Its customer buys a one-time **100 USD API usage pack** by choosing **Pay 100 USDC**. A local server saves `INV-20261201-001`, observes its bound payment intent, and enables the purchased service only after the existing verifier accepts a finalized transfer. The customer and administrator read the same saved invoice. The protected sample API actually refuses access before the entitlement exists.
 

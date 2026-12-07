@@ -5,18 +5,19 @@ Each example is a self-contained project in its own folder, with its own README,
 
 | Folder | What it shows | Articles |
 |---|---|---|
-| [`usdc-payment-verification`](./usdc-payment-verification) | A local checkout, server and admin application that accepts 100 USDC on Ethereum mainnet. The server saves the payment intent before submission, keeps tracking it when the submission response is lost, verifies the finalized transfer with RPC reads, and enables the purchase once. Everything runs locally with synthetic fixtures: no private keys, no signing, no outbound RPC. | [Integrating Stablecoins into Your App: From USDC Payment to Service Access](https://erpc.global/en/news/2026/12/01/erpc-stablecoin-rpc-payment-verification-20261201/) · [Accepting USDC Stablecoin from AI Agents Without Double Payment](https://erpc.global/en/news/2026/12/07/erpc-stablecoin-usdc-ai-agent-payments-20261207/) |
+| [`usdc-payment-verification`](./usdc-payment-verification) | A local checkout, server and admin application that accepts 100 USDC on Ethereum mainnet. The server saves the payment intent before submission, keeps tracking it when the submission response is lost, verifies the finalized transfer with RPC reads, and enables the purchase once. Everything runs locally with synthetic fixtures: no private keys, no signing, no outbound RPC. | [Integrating Stablecoins into Your App: From USDC Payment to Service Access](https://erpc.global/en/news/2026/12/01/erpc-stablecoin-rpc-payment-verification-20261201/) |
+| [`usdc-program-payments`](./usdc-program-payments) | A receiving server that sells a 1 USDC API usage pack to a paying program, such as an AI agent, on Ethereum Sepolia with real test USDC. The server checks the signed transfer, saves its hash with the invoice before sending, keeps tracking it when the node's reply is lost or the process restarts, and grants the pack once after a finalized transfer. The paying program signs only inside its owner's limits and never signs a second payment for an unknown result. | [Accepting USDC Stablecoin from AI Agents Without Double Payment](https://erpc.global/en/news/2026/12/07/erpc-stablecoin-usdc-ai-agent-payments-20261207/) |
 
 ## Run an example
 
 ```bash
-cd usdc-payment-verification
+cd usdc-program-payments   # or usdc-payment-verification
 npm ci --ignore-scripts
 npm run check
 npm test
 ```
 
-Each folder's README lists its runtime, scripts and trust boundary.
+Each folder's README lists its runtime, scripts and trust boundary. `usdc-program-payments` then runs on Ethereum Sepolia with test USDC; its README walks through the faucet, the two programs and the exercises.
 
 ## Maintenance
 

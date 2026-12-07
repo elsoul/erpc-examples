@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /usdc-payment-verification
+    directories: [/usdc-payment-verification, /usdc-program-payments]
     schedule:
       interval: weekly
     groups:
