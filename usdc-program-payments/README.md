@@ -127,7 +127,7 @@ Mainnet USDC is real money. The example refuses `NETWORK=ethereum` unless `ALLOW
 
 ## Production notes
 
-- **Authentication.** Decide the account, its registered payer and its price from your authenticated session, never from the request body. This server already ignores any price, token or recipient a client sends.
+- **Authentication.** Decide the account, its registered payer and its price from your authenticated session, never from the request body. This server already refuses a purchase request that carries any field, such as a price, token or recipient, with `400 unexpected_fields`.
 - **Nonces.** The example reads the payer's next nonce from the network. If the payer account also signs other transactions, the signer side must assign nonces, or a used nonce ends in `needs_review`.
 - **Finality.** The example waits for `finalized`. Accepting earlier is a business decision about reorg risk; write it down and keep the same verifier.
 - **Keys.** The paying program's key belongs in a wallet service or hardware-backed signer with its own spending policy, not in a file.

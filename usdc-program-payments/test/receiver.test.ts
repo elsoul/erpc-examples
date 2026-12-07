@@ -109,7 +109,7 @@ test('a failed execution or a nonce used by another transaction needs review onl
   assert.equal(used.chain.sentCount(), 1, 'nothing was signed or sent again');
 });
 
-test('a faulty RPC view is looked at again, never turned into a review', async t => {
+test('a faulty RPC view that clears before the re-send interval is looked at again, not turned into a review', async t => {
   const { key, chain, receiver } = setup(t);
   const { terms } = await receiver.createPurchase('demo-account');
   await receiver.acceptSigned(terms.invoiceId, await signTerms(key, terms));

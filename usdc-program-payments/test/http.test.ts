@@ -37,7 +37,7 @@ test('the API takes no price from the client, refuses tampered bytes before savi
   assert.equal((await call('POST', '/service/run', {})).status, 200);
 });
 
-test('an RPC failure reaches the client and the server log with its cause, without the URL', async t => {
+test('an RPC failure reaches the client as 502 and the server log with its cause', async t => {
   const { chain, receiver } = setup(t);
   const lines: string[] = [];
   const base = await listen(t, receiver, line => lines.push(line));

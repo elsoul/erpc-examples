@@ -49,7 +49,14 @@ export class HttpRpc implements Rpc {
       throw name === 'TimeoutError' ? new RpcError('RPC request timed out', 'TimeoutError') : new RpcError(`RPC request failed (${name})`);
     }
     if (!response.ok) throw new RpcError(`HTTP ${response.status} from RPC`);
-    const body = await response.json() as { result?: unknown; error?: { message?: unknown } };
+    let body: { result?: unknown; error?: { message?: unknown } };
+    try {
+      body = await response.json() as typeof body;
+    } catch (error) {
+      // The body can time out too, or be an HTML error page. Either way the RPC failed, not the client.
+      if (error instanceof Error && error.name === 'TimeoutError') throw new RpcError('RPC request timed out', 'TimeoutError');
+      throw new RpcError('RPC answered with something that is not JSON');
+    }
     if (body.error) throw new RpcError(String(body.error.message ?? 'RPC error'));
     if (!('result' in body)) throw new RpcError('RPC response has no result');
     return body.result;
