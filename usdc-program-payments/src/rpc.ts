@@ -27,6 +27,10 @@ export class HttpRpc implements Rpc {
   private readonly timeoutMs: number;
   constructor(url: string, timeoutMs = 10_000) {
     if (!/^https?:\/\//.test(url)) throw new Error('RPC_URL must start with https:// or http://');
+    const parsed = new URL(url);
+    if (parsed.username || parsed.password) {
+      throw new Error('RPC_URL must not contain user:password@. Put the API key where your provider documents it (path or query).');
+    }
     this.url = url;
     this.timeoutMs = timeoutMs;
   }

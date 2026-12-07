@@ -54,8 +54,9 @@ export function signTerms(key: Hex, terms: PurchaseTerms, change: Partial<{
 }
 
 /** Start the receiving API on a free local port for one test. */
-export async function listen(t: { after: (fn: () => Promise<void>) => void }, receiver: Receiver): Promise<string> {
-  const app = createApp(receiver);
+export async function listen(t: { after: (fn: () => Promise<void>) => void }, receiver: Receiver,
+  log?: (line: string) => void): Promise<string> {
+  const app = createApp(receiver, log);
   await new Promise<void>(resolve => app.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise<void>(resolve => { app.closeAllConnections(); app.close(() => resolve()); }));
   return `http://127.0.0.1:${(app.address() as AddressInfo).port}`;

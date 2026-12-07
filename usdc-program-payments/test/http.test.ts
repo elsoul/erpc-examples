@@ -36,3 +36,14 @@ test('the API takes no price from the client, refuses tampered bytes before savi
   await receiver.tick();
   assert.equal((await call('POST', '/service/run', {})).status, 200);
 });
+
+test('an RPC failure reaches the client and the server log with its cause, without the URL', async t => {
+  const { chain, receiver } = setup(t);
+  const lines: string[] = [];
+  const base = await listen(t, receiver, line => lines.push(line));
+  chain.failRpc = 'HTTP 401 from RPC';
+  const response = await fetch(`${base}/purchases`, { method: 'POST', headers: { 'x-account': 'demo-account' }, body: '{}' });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'rpc_unavailable', message: 'The server could not reach its RPC: HTTP 401 from RPC' });
+  assert.match(lines.join('\n'), /RPC failed: HTTP 401 from RPC/);
+});

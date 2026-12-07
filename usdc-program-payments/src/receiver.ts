@@ -212,7 +212,14 @@ export class Receiver {
       return { state: 'open', reason: 'rpc_wrong_chain' };
     }
     if (REVIEW_REASONS.has(decision.reason)) {
-      if (!(await this.receiptIsFinalized(intent.txHash))) {
+      // Read the whole payment again: one stale or faulty answer must not decide a review.
+      const again = await inspectPayment(this.rpc, intent);
+      if (again.kind === 'verified') {
+        const result = this.ledger.applyVerified(invoiceId, again);
+        if (result.state === 'paid') this.config.log(`${invoiceId}: paid. Finalized transfer ${intent.txHash} in block ${again.evidence.blockNumber}.`);
+        return result;
+      }
+      if (again.reason !== decision.reason || !(await this.receiptIsFinalized(intent.txHash))) {
         const reason = `${decision.reason}_before_finality`;
         this.ledger.setOpenReason(invoiceId, reason);
         return { state: 'open', reason };

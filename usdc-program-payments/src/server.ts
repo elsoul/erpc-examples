@@ -4,7 +4,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { addressFromEnv, formatUsdc, networkFromEnv, positiveInteger, requiredEnv, usdcUnits } from './config.ts';
 import { Ledger } from './ledger.ts';
-import { HttpRpc } from './rpc.ts';
+import { HttpRpc, RpcError } from './rpc.ts';
 import type { Rpc } from './rpc.ts';
 import { Receiver, RefusedError, signRequest } from './receiver.ts';
 import type { ReceiverConfig } from './receiver.ts';
@@ -34,7 +34,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
  * authentication: in your application, the authenticated customer decides
  * which account and which registered payer a purchase belongs to.
  */
-export function createApp(receiver: Receiver): Server {
+export function createApp(receiver: Receiver, log: (line: string) => void = () => {}): Server {
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -64,6 +64,12 @@ export function createApp(receiver: Receiver): Server {
     } catch (error) {
       if (error instanceof RefusedError) return send(res, error.status, { error: error.code, message: error.message });
       if (error instanceof SyntaxError) return send(res, 400, { error: 'bad_json', message: 'Malformed JSON.' });
+      // RPC errors never contain the RPC URL (see rpc.ts), so their message is safe to show and log.
+      if (error instanceof RpcError) {
+        log(`${req.method} ${req.url}: RPC failed: ${error.message}`);
+        return send(res, 502, { error: 'rpc_unavailable', message: `The server could not reach its RPC: ${error.message}` });
+      }
+      log(`${req.method} ${req.url}: ${(error as Error).stack ?? String(error)}`);
       return send(res, 500, { error: 'internal_error', message: 'Internal error. See the server log.' });
     }
   });
@@ -92,7 +98,7 @@ async function main(): Promise<void> {
   const receiver = new Receiver(new Ledger(dbPath), rpc, { ...config, log });
   const port = positiveInteger(env, 'PORT', 4180);
   const intervalMs = positiveInteger(env, 'MONITOR_INTERVAL_SECONDS', 15) * 1000;
-  const app = createApp(receiver);
+  const app = createApp(receiver, log);
   app.listen(port, '127.0.0.1', () => {
     log(`Receiving server on http://127.0.0.1:${port} (${config.network.name}, ${formatUsdc(config.priceUnits)} USDC pack, ledger ${dbPath}).`);
     log(`Monitor every ${intervalMs / 1000}s. Saved purchases are tracked again after a restart.`);

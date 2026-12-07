@@ -24,7 +24,7 @@ The receiving server never holds a private key. The paying program signs only in
 ## Before you start
 
 - Node.js **24** (see `engines` in `package.json`). `node:sqlite` is part of this runtime. SDK: **viem**, pinned with its lockfile.
-- An Ethereum Sepolia JSON-RPC URL: your provider's, or a public one. If it contains an API key, the example never prints it.
+- An Ethereum Sepolia JSON-RPC URL: your provider's, or a public one. If it contains an API key in its path or query, the example never prints it. A `user:password@` URL is refused.
 - A receiving address you control, from any wallet. The server only needs the address.
 - About 10 minutes of setup, then 13 to 20 minutes for Ethereum finality.
 
@@ -101,7 +101,7 @@ Each one uses the real network. The local state lives in `data/`. To start over,
 | The price is above the owner's limit | Set `MAX_USDC_PER_PAYMENT=0.5` in `.env.payer` and run `npm run pay` with no open purchase. | `Not signing INV-…: over_per_payment_limit.` Nothing is sent. Set it back to 1 and run again soon: the server returns the same open invoice, with the fee terms it saved, and the payment continues. |
 | Check any transfer by hand | `npm run inspect -- <txHash> <recipient> <amountUsdc>` | `verified` for the real values. Change the amount by `0.000001` or the recipient: `hold` with the reason. Read-only. |
 
-A payment ends in `needs_review` only when finalized history shows something waiting will not fix: the transfer reverted, it does not match the invoice, or the payer's nonce was used by another transaction. A one-off odd answer from the RPC is looked at again instead. After `needs_review`, the paying program stops and keeps the amount in its budget, and neither it nor the server starts a new payment for that account until a person has resolved it. In this example, that person checks the transaction with `npm run inspect`, then starts over by deleting `data/`.
+A payment ends in `needs_review` only when two reads agree and finalized history shows something waiting will not fix: the transfer reverted, it does not match the invoice, or the payer's nonce was used by another transaction. A one-off odd answer from the RPC is looked at again instead. After `needs_review`, the paying program stops and keeps the amount in its budget, and neither it nor the server starts a new payment for that account until a person has resolved it. In this example, that person checks the transaction with `npm run inspect`, then starts over by deleting `data/`.
 
 ## Where each part goes in your application
 

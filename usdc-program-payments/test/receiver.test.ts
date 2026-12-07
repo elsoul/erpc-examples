@@ -123,6 +123,15 @@ test('a faulty RPC view is looked at again, never turned into a review', async t
   assert.deepEqual((await receiver.tick())[0]!.result, { state: 'paid', reason: 'verified_finalized_transfer' });
 });
 
+test('one stale receipt that shows a failure is read again before any review', async t => {
+  const { key, chain, receiver } = setup(t);
+  const { terms } = await receiver.createPurchase('demo-account');
+  await receiver.acceptSigned(terms.invoiceId, await signTerms(key, terms));
+  chain.mine(); chain.finalize();
+  chain.staleFailedReceiptOnce = true;
+  assert.deepEqual((await receiver.tick())[0]!.result, { state: 'paid', reason: 'verified_finalized_transfer' });
+});
+
 test('while a purchase needs review, the account gets no new purchase', async t => {
   const { key, chain, receiver } = setup(t);
   chain.failExecution = true;

@@ -5,6 +5,7 @@ import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunct
   parseTransaction, recoverTransactionAddress } from 'viem';
 import type { Address, Hex, TransactionSerializedEIP1559 } from 'viem';
 import { NETWORKS } from '../src/config.ts';
+import { RpcError } from '../src/rpc.ts';
 import type { ReadMethod, Rpc } from '../src/rpc.ts';
 
 const hex = (n: bigint | number): Hex => `0x${BigInt(n).toString(16)}`;
@@ -29,6 +30,10 @@ export class FakeChain implements Rpc {
   reportedChainId: bigint | null = null;
   /** A lagging view: the node does not show our transactions or receipts. */
   hideTransactions = false;
+  /** One stale answer: the next receipt read shows a failed execution. */
+  staleFailedReceiptOnce = false;
+  /** The RPC refuses every call, as with a wrong API key. */
+  failRpc: string | null = null;
   usdcBalance = 20_000_000n;
   ethBalance = 10n ** 17n;
   private latest = 1_000n;
@@ -38,6 +43,7 @@ export class FakeChain implements Rpc {
   private readonly extraNonces = new Map<string, bigint>();
 
   async request(method: ReadMethod, params: readonly unknown[]): Promise<unknown> {
+    if (this.failRpc) throw new RpcError(this.failRpc);
     switch (method) {
       case 'eth_chainId': return hex(this.reportedChainId ?? this.network.chainId);
       case 'eth_maxPriorityFeePerGas': return hex(1_000_000_000n);
@@ -69,7 +75,8 @@ export class FakeChain implements Rpc {
       case 'eth_getTransactionReceipt': {
         const tx = this.txs.get(String(params[0]).toLowerCase() as Hex);
         if (!tx || tx.block === null || this.hideTransactions) return null;
-        const failed = this.failed.has(tx.hash);
+        const failed = this.failed.has(tx.hash) || this.staleFailedReceiptOnce;
+        this.staleFailedReceiptOnce = false;
         const { args } = decodeFunctionData({ abi: erc20Abi, data: tx.input });
         const [to, value] = args as [Address, bigint];
         return { transactionHash: tx.hash, from: tx.from, to: tx.to, status: failed ? '0x0' : '0x1',
