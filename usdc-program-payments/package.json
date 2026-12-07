@@ -1,0 +1,26 @@
+{
+  "name": "usdc-program-payments",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Accept a USDC purchase from a program or AI agent: the payer signs, your server saves the hash, submits, tracks a lost response and verifies the finalized transfer. Runs on Ethereum Sepolia.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test test/check-signed.test.ts test/receiver.test.ts test/payer.test.ts test/http.test.ts test/rpc.test.ts",
+    "wallet:new": "node src/wallet-new.ts",
+    "server": "node --env-file-if-exists=.env src/server.ts",
+    "pay": "node --env-file-if-exists=.env.payer src/payer.ts",
+    "inspect": "node --env-file-if-exists=.env src/inspect.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  }
+}
