@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { encodeFunctionData, erc20Abi } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, erc20Abi } from 'viem';
 import type { Address, Hex } from 'viem';
 import { checkSigned } from './check-signed.ts';
 import { formatUsdc } from './config.ts';
 import type { Network } from './config.ts';
 import { Ledger } from './ledger.ts';
 import type { PurchaseStatus, PurchaseTerms, Settlement } from './ledger.ts';
-import type { Rpc } from './rpc.ts';
+import { RpcError } from './rpc.ts';
+import type { ReadMethod, Rpc } from './rpc.ts';
 import { inspectPayment, quantity } from './verify.ts';
 
 export interface ReceiverConfig {
@@ -95,6 +96,15 @@ export class Receiver {
     this.serial = next.catch(() => undefined);
     return next;
   }
+  /** Read one value from the RPC. An answer that does not parse is an RPC fault, never the client's. */
+  private async read<T>(method: ReadMethod, params: readonly unknown[], parse: (value: unknown) => T): Promise<T> {
+    const value = await this.rpc.request(method, params);
+    try {
+      return parse(value);
+    } catch {
+      throw new RpcError(`Malformed answer to ${method}`);
+    }
+  }
 
   /** Create the invoice and save its payment terms before any signature exists. */
   createPurchase(accountId: string): Promise<{ created: boolean; terms: PurchaseTerms }> {
@@ -107,28 +117,29 @@ export class Receiver {
           `Invoice ${unfinished.invoiceId} needs review. A person resolves it before any new payment.`);
       }
       if (unfinished) return { created: false, terms: this.ledger.terms(unfinished.invoiceId) };
-      if (quantity(await this.rpc.request('eth_chainId', [])) !== network.chainId) {
+      if (await this.read('eth_chainId', [], quantity) !== network.chainId) {
         throw new RefusedError('rpc_wrong_chain', 503, `RPC_URL is not ${network.name}.`);
       }
       const units = this.config.priceUnits;
-      const balance = BigInt(String(await this.rpc.request('eth_call', [{ to: network.usdc,
-        data: encodeFunctionData({ abi: erc20Abi, functionName: 'balanceOf', args: [payer] }) }, 'latest'])));
+      const balance = await this.read('eth_call', [{ to: network.usdc,
+        data: encodeFunctionData({ abi: erc20Abi, functionName: 'balanceOf', args: [payer] }) }, 'latest'],
+      data => decodeFunctionResult({ abi: erc20Abi, functionName: 'balanceOf', data: data as Hex }));
       // A check for a clearer message only; the chain decides at execution time.
       if (balance < units) {
         throw new RefusedError('payer_needs_usdc', 422, `The payer holds ${formatUsdc(balance)} USDC; the pack costs ${formatUsdc(units)}.`);
       }
-      const latest = await this.rpc.request('eth_getBlockByNumber', ['latest', false]) as { baseFeePerGas?: unknown };
-      const baseFee = quantity(latest.baseFeePerGas);
-      const tip = quantity(await this.rpc.request('eth_maxPriorityFeePerGas', []));
+      const baseFee = await this.read('eth_getBlockByNumber', ['latest', false],
+        block => quantity((block as { baseFeePerGas?: unknown }).baseFeePerGas));
+      const tip = await this.read('eth_maxPriorityFeePerGas', [], quantity);
       const maxFeePerGas = baseFee * 2n + tip;
       const gasLimit = this.config.gasLimit;
-      const eth = quantity(await this.rpc.request('eth_getBalance', [payer, 'latest']));
+      const eth = await this.read('eth_getBalance', [payer, 'latest'], quantity);
       if (eth < gasLimit * maxFeePerGas) {
         throw new RefusedError('payer_needs_eth', 422, 'The payer needs ETH on this network for the fee.');
       }
       // The example reads the payer's next nonce. In production the signer side
       // assigns nonces when the account also signs other payments.
-      const nonce = quantity(await this.rpc.request('eth_getTransactionCount', [payer, 'pending']));
+      const nonce = await this.read('eth_getTransactionCount', [payer, 'pending'], quantity);
       const day = new Date(this.config.now()).toISOString().slice(0, 10).replaceAll('-', '');
       const invoiceId = `INV-${day}-${randomBytes(3).toString('hex')}`;
       const terms: PurchaseTerms = {
