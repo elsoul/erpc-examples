@@ -91,7 +91,7 @@ Open the hash on [sepolia.etherscan.io](https://sepolia.etherscan.io/) to see on
 
 ## Exercises
 
-Each one uses the real network. The local state lives in `data/`. To start over, stop both programs and delete that folder, but only when no payment is `pending`: the server would forget a transaction that may still land.
+Each one uses the real network. The local state lives in `data/`. To start over, stop both programs and delete that folder, but only when no payment is `pending`: the server would forget a transaction that may still land. If a payment never leaves `pending`, see [A payment that stays pending](#a-payment-that-stays-pending).
 
 | Try | How | What should happen |
 |---|---|---|
@@ -102,6 +102,19 @@ Each one uses the real network. The local state lives in `data/`. To start over,
 | Check any transfer by hand | `npm run inspect -- <txHash> <recipient> <amountUsdc>` | `verified` for the real values. Change the amount by `0.000001` or the recipient: `hold` with the reason. Read-only. |
 
 A payment ends in `needs_review` only when two reads agree and finalized history shows something waiting will not fix: the transfer reverted, it does not match the invoice, or the payer's nonce was used by another transaction. A one-off odd answer from the RPC is looked at again instead. After `needs_review`, the paying program stops and keeps the amount in its budget, and neither it nor the server starts a new payment for that account until a person has resolved it. In this example, that person checks the transaction with `npm run inspect`, then starts over by deleting `data/`.
+
+### A payment that stays pending
+
+The server re-sends the same signed bytes every 60 seconds, and nothing is signed again. If the Sepolia base fee rises above the fee cap saved with the invoice, nodes hold or drop the transaction without including it, and the invoice stays `pending (receipt_unknown)` until the base fee falls back. Deleting `data/` is not a way out: the signed bytes can still land later, and the next purchase would then be a second payment.
+
+Look at the nonce instead. `data/payer-record.json` holds the invoice's `nonce`, `maxFeePerGas` and `maxPriorityFeePerGas` under `request`, and the hash under `txHash`; the server also printed the nonce in its `purchase saved` line. Open the payer address on [sepolia.etherscan.io](https://sepolia.etherscan.io/) and check whether a transaction from it with that nonce is in a block:
+
+| On the explorer | What it means | What to do |
+|---|---|---|
+| A transaction with that nonce is in a block | The nonce is used, by this payment or by another transaction | Keep the server running. Once the block is finalized, the server marks the invoice `paid` if that transaction is the saved hash, or `needs_review` if it is another one. |
+| No transaction with that nonce yet | The USDC transfer has not executed, and it still can | Wait with the server running: the same bytes land once the base fee falls back. To end the payment instead, use the nonce for something else: in a wallet that lets you set the nonce, with the payer's Sepolia key from `.env.payer`, send 0 ETH from the payer to itself with that nonce and both fees at least 10% above the saved ones (a node that still holds the payment replaces it only then). Once that transaction is finalized, the USDC transfer can never execute, and the server sets `needs_review` (`nonce_used_by_another_transaction`). Then resolve it as above. |
+
+`npm run inspect -- <txHash> <recipient> 1` on the saved hash shows `receipt_unknown` while your RPC still holds the transaction, and `This RPC does not know the transaction.` once that node has dropped it. Neither proves that it will not land: only a used nonce does.
 
 ## Where each part goes in your application
 
@@ -132,7 +145,7 @@ Mainnet USDC is real money. The example refuses `NETWORK=ethereum` unless `ALLOW
 - **Finality.** The example waits for `finalized`. Accepting earlier is a business decision about reorg risk; write it down and keep the same verifier.
 - **Keys.** The paying program's key belongs in a wallet service or hardware-backed signer with its own spending policy, not in a file.
 - **Operations.** `needs_review` is a handoff to your support or billing process, which also decides when the account may pay again. The example does not refund, notify or open tickets.
-- **Expiry.** An open purchase keeps the nonce and fee terms saved when it was created. In production, expire purchases that were never signed and create new terms.
+- **Expiry.** An open purchase keeps the nonce and fee terms saved when it was created. In production, expire purchases that were never signed and create new terms. A signed purchase cannot simply expire: it ends only when a transaction uses its nonce. Give your signer side a procedure for that, and let the invoice go to review as above.
 - **Scale.** One process and SQLite keep the example readable. In production, keep the same unique keys and transactions in your database, and run one tracker per invoice at a time.
 
 ## Scripts

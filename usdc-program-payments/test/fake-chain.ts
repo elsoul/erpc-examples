@@ -34,6 +34,8 @@ export class FakeChain implements Rpc {
   staleFailedReceiptOnce = false;
   /** The RPC refuses every call, as with a wrong API key. */
   failRpc: string | null = null;
+  /** A faulty node: these methods answer with this raw value instead of a real one. */
+  rawAnswers: Partial<Record<ReadMethod, unknown>> = {};
   usdcBalance = 20_000_000n;
   ethBalance = 10n ** 17n;
   private latest = 1_000n;
@@ -44,6 +46,7 @@ export class FakeChain implements Rpc {
 
   async request(method: ReadMethod, params: readonly unknown[]): Promise<unknown> {
     if (this.failRpc) throw new RpcError(this.failRpc);
+    if (method in this.rawAnswers) return this.rawAnswers[method];
     switch (method) {
       case 'eth_chainId': return hex(this.reportedChainId ?? this.network.chainId);
       case 'eth_maxPriorityFeePerGas': return hex(1_000_000_000n);
