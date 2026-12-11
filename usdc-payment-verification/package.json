@@ -6,7 +6,7 @@
   "description": "Local checkout, server and admin teaching example for accepting a USDC payment. No signing or outbound RPC.",
   "license": "MIT",
   "engines": {
-    "node": ">=24.22.3 <25"
+    "node": ">=24.24.0 <25"
   },
   "scripts": {
     "check": "tsc --noEmit",

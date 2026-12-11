@@ -6,7 +6,7 @@
   "description": "Accept a USDC purchase from a program or AI agent: the payer signs, your server saves the hash, submits, tracks a lost response and verifies the finalized transfer. Runs on Ethereum Sepolia.",
   "license": "MIT",
   "engines": {
-    "node": ">=24.22.3 <25"
+    "node": ">=24.24.0 <25"
   },
   "scripts": {
     "check": "tsc --noEmit",
