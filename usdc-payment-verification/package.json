@@ -18,7 +18,7 @@
     "web": "node src/web.ts"
   },
   "dependencies": {
-    "viem": "2.58.10"
+    "viem": "2.58.13"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
