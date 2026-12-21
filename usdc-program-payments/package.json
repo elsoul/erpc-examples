@@ -17,7 +17,7 @@
     "inspect": "node --env-file-if-exists=.env src/inspect.ts"
   },
   "dependencies": {
-    "viem": "2.58.10"
+    "viem": "2.58.14"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
